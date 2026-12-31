@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DigitMind 3D</title>
+<meta name="description" content="Crack a code of four different digits on a 3D board.">
+<meta name="theme-color" content="#f2aeaf">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icons/favicon.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+        --aubergine: #34122b;
+        --plum: #6b3a5c;
+        --ivory: #fbf3e6;
+        --backdrop: #f2aeaf;
+        --edge: clamp(20px, 4vw, 64px);
+        --font: "M PLUS Rounded 1c", ui-rounded, "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
+    }
+
+    html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body {
+        background: var(--backdrop);
+        color: var(--aubergine);
+        font: 500 17px/1.5 var(--font);
+        -webkit-font-smoothing: antialiased;
+    }
+    [hidden] { display: none !important; }
+
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+
+    /* The panel floats over the 3D scene; only its controls take the pointer. */
+    #panel {
+        position: fixed; left: max(var(--edge), calc(env(safe-area-inset-left) + 12px)); top: 0; bottom: 0;
+        width: clamp(270px, 27vw, 370px);
+        display: flex; flex-direction: column; justify-content: center;
+        pointer-events: none;
+    }
+    #panel button, #panel label { pointer-events: auto; }
+
+    .wordmark { width: 100%; max-width: 340px; margin-bottom: 18px; }
+    .wordmark svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .lead { font-size: 19px; line-height: 1.45; max-width: 19em; }
+
+    fieldset { border: 0; margin: 30px 0 28px; }
+    legend { font-weight: 700; margin-bottom: 10px; }
+    .chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; max-width: 320px; }
+    .chip { position: relative; display: block; aspect-ratio: 1 / 1.08; border-radius: 13px; background: var(--aubergine); color: #fff; transition: background .2s, color .2s; }
+    label.chip { cursor: pointer; }
+    .chip svg { position: absolute; inset: 21%; width: 58%; height: 58%; }
+    .chip.off { background: rgb(52 18 43 / .13); color: rgb(52 18 43 / .5); }
+    label.chip:hover { box-shadow: 0 0 0 3px rgb(52 18 43 / .35); }
+    .chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+    .chip:has(input:focus-visible) { outline: 3px solid var(--aubergine); outline-offset: 3px; }
+    #count { display: block; margin-top: 11px; }
+
+    button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+    button:focus-visible { outline: 3px solid var(--aubergine); outline-offset: 3px; }
+    .big {
+        display: block; width: 100%; max-width: 320px; padding: 13px 24px 14px; text-align: left;
+        border-radius: 22px; font-weight: 800; font-size: 20px; line-height: 1.25;
+        background: var(--aubergine); color: var(--ivory);
+        transition: transform .12s, background .2s;
+    }
+    .big small { display: block; font-weight: 500; font-size: 15px; }
+    .big + .big { margin-top: 10px; }
+    .big.second { background: none; color: var(--aubergine); box-shadow: inset 0 0 0 2.5px var(--aubergine); }
+    .big:hover { background: #4b1c3e; }
+    .big.second:hover { background: rgb(52 18 43 / .1); }
+    .big:active { transform: translateY(2px); }
+
+    #headline { font-size: clamp(30px, 3.1vw, 44px); font-weight: 800; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance; }
+    #detail { margin: 12px 0 24px; max-width: 21em; min-height: 4.5em; text-wrap: pretty; }
+    #action { text-align: center; width: auto; min-width: 200px; align-self: flex-start; }
+    #play { display: flex; flex-direction: column; }
+    #play::before { content: ""; position: absolute; z-index: -1; left: calc(var(--edge) * -1); right: -28px; top: 0; bottom: 0; background: linear-gradient(90deg, rgb(242 178 180 / .94) 78%, rgb(242 178 180 / 0)); opacity: 0; transition: opacity .25s; }
+    .over #play::before { opacity: 1; }
+    #key { margin-top: 34px; display: grid; gap: 9px; font-size: 16px; }
+    #key div { display: flex; align-items: center; gap: 11px; }
+    #key svg { flex: none; width: 27px; height: 27px; }
+    #detail svg { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin: 0 .08em; }
+
+    #tools { position: fixed; top: calc(16px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); display: flex; gap: 8px; }
+    #tools button {
+        height: 44px; min-width: 44px; padding: 0 10px; border-radius: 22px; font-weight: 700; font-size: 16px;
+        display: grid; place-items: center; background: rgb(251 243 230 / .5);
+    }
+    #tools button:hover { background: rgb(251 243 230 / .85); }
+    #tools #menuBtn { padding: 0 18px; }
+    #tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    #sound[aria-pressed="false"] .on, #sound[aria-pressed="true"] .muted { display: none; }
+
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #sorry { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; background: var(--backdrop); }
+
+    /* Upright screens: the board takes the middle, text goes above and the button below. */
+    @media (max-aspect-ratio: 1/1) {
+        #panel { left: 0; right: 0; width: auto; padding: 0 20px max(18px, env(safe-area-inset-bottom)); justify-content: flex-end; }
+        #menu { display: grid; justify-items: center; text-align: center; }
+        .wordmark { max-width: 270px; margin-bottom: 8px; }
+        .lead { font-size: 17px; }
+        fieldset { margin: 14px 0 16px; width: 100%; max-width: 420px; }
+        legend { width: 100%; margin-bottom: 8px; }
+        .chips { grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: none; }
+        .chip { border-radius: 8px; aspect-ratio: 1 / 1.35; }
+        .chip svg { inset: 18% 14%; width: 72%; height: 64%; }
+        #count { margin-top: 8px; }
+        .big { max-width: 420px; padding: 10px 20px 11px; text-align: center; font-size: 18px; }
+        #play { position: absolute; inset: 0; padding: calc(66px + env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom)); }
+        #play::before { left: 0; right: 0; bottom: auto; height: calc(168px + env(safe-area-inset-top)); background: linear-gradient(rgb(242 178 180 / .94) 80%, rgb(242 178 180 / 0)); }
+        #headline { font-size: 26px; }
+        #detail { margin: 5px 0 0; font-size: 15px; line-height: 1.4; min-height: 0; max-width: 30em; }
+        #controls { margin-top: auto; display: grid; justify-items: center; }
+        #action { align-self: center; }
+        #after { display: flex; gap: 10px; width: 100%; max-width: 420px; }
+        #after .big { margin: 0; }
+        #key { display: none; }
+        #tools { left: 16px; justify-content: flex-end; }
+        #tools #menuBtn { margin-right: auto; }
+    }
+    /* Short landscape screens, such as a phone on its side. */
+    @media (min-aspect-ratio: 1/1) and (max-height: 640px) {
+        body { font-size: 15px; }
+        .wordmark { max-width: 230px; margin-bottom: 8px; }
+        .lead { font-size: 15px; }
+        fieldset { margin: 12px 0; }
+        .chips { grid-template-columns: repeat(10, 1fr); gap: 4px; }
+        .chip { border-radius: 7px; aspect-ratio: 1 / 1.4; }
+        .big { padding: 8px 18px 9px; font-size: 17px; border-radius: 18px; }
+        .big small { font-size: 13px; }
+        #detail { min-height: 0; margin: 8px 0 14px; }
+        #key { margin-top: 16px; font-size: 14px; }
+    }
+</style>
+</head>
+<body>
+
+<canvas id="stage" tabindex="0" aria-label="DigitMind board. Type digits to set the wheels, use the arrow keys to move between wheels and turn them, and press Enter to confirm."></canvas>
+
+<main id="panel">
+    <section id="menu">
+        <h1 class="wordmark" id="logo" aria-label="DigitMind"></h1>
+        <p class="lead">Crack a code of four different digits in ten guesses.</p>
+        <fieldset>
+            <legend>Digits on the wheels</legend>
+            <div class="chips" id="chips"></div>
+            <output id="count"></output>
+        </fieldset>
+        <button class="big" id="goBreak">Break a code <small>The computer hides one from you</small></button>
+        <button class="big second" id="goSet">Set a code <small>The computer tries to crack yours</small></button>
+    </section>
+
+    <section id="play" hidden>
+        <h2 id="headline"></h2>
+        <p id="detail"></p>
+        <div id="controls">
+            <button class="big" id="action"></button>
+            <div id="after" hidden>
+                <button class="big" id="again">Play again</button>
+                <button class="big second" id="swap">Switch sides</button>
+            </div>
+        </div>
+        <div id="key">
+            <div data-icon="right">Right digit, right place</div>
+            <div data-icon="wrong">Right digit, wrong place</div>
+        </div>
+    </section>
+</main>
+
+<nav id="tools" aria-label="Game options">
+    <button id="menuBtn" hidden>New game</button>
+    <button id="viewBtn" aria-label="Reset the view" title="Reset the view" hidden>
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+    <button id="sound" aria-pressed="true" aria-label="Sound" title="Sound">
+        <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="muted" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+    </button>
+</nav>
+
+<div class="sr" id="live" aria-live="polite"></div>
+<div id="sorry" hidden><p><span id="why">The 3D board needs WebGL, which this browser has turned off.</span><br><a href="https://htmlpreview.github.io/?https://raw.githubusercontent.com/computerguided/DigitMind/refs/heads/main/digitmind.html">Play the flat version instead</a></p></div>
+
+<script src="lib/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Game rules (same as main.cpp: four different digits)
+ * ------------------------------------------------------------------ */
+const ROWS = 10, COLS = 4;
+
+// A code is stored as wheel positions: 1..9 are those digits, 10 is the digit 0, 0 is the empty spot.
+const digitOf = i => i % 10;
+
+function allCodes(level) {
+    const list = [];
+    for (let a = 1; a <= level; a++) for (let b = 1; b <= level; b++) if (b !== a)
+        for (let c = 1; c <= level; c++) if (c !== a && c !== b)
+            for (let d = 1; d <= level; d++) if (d !== a && d !== b && d !== c) list.push([a, b, c, d]);
+    return list;
+}
+function scoreOf(guess, code) {
+    let right = 0, wrong = 0;
+    guess.forEach((g, i) => { if (g === code[i]) right++; else if (code.includes(g)) wrong++; });
+    return { right, wrong };
+}
+const pickOne = list => list[Math.floor(Math.random() * list.length)];
+
+/* ------------------------------------------------------------------ *
+ *  Lettering: one set of strokes for the wheels, the hood and the page
+ * ------------------------------------------------------------------ */
+const NUMERALS = {
+    1: 'M.14 .3L.56 0V1.5', 2: 'M0 .5A.5 .5 0 0 1 1 .5C1 .95 .04 .98 .02 1.5H1.04',
+    3: 'M.04 0H.94L.46 .6H.52A.45 .45 0 0 1 .52 1.5H.0', 4: 'M.78 1.5V0L0 1.08H1.1',
+    5: 'M.94 0H.1V.6H.5A.45 .45 0 0 1 .5 1.5H.02', 6: 'M.8 0C.3 .22 0 .56 0 1.02A.5 .48 0 1 0 1 1.02A.5 .48 0 1 0 0 1.02',
+    7: 'M0 0H1L.36 1.5', 8: 'M.5 .68A.38 .34 0 1 1 .5 0A.38 .34 0 1 1 .5 .68A.49 .41 0 1 0 .5 1.5A.49 .41 0 1 0 .5 .68',
+    9: 'M.2 1.5C.7 1.28 1 .94 1 .48A.5 .48 0 1 0 0 .48A.5 .48 0 1 0 1 .48', 0: 'M0 .5A.5 .5 0 0 1 1 .5V1A.5 .5 0 0 1 0 1Z'
+};
+const LETTERS = {
+    d: [1, 'M1 1A.5 .5 0 1 1 0 1A.5 .5 0 1 1 1 1M1 0V1.63'], i: [0, 'M0 .37V1.63M0 -.1V.18'],
+    g: [1, 'M1 1A.5 .5 0 1 1 0 1A.5 .5 0 1 1 1 1M1 .37V1.62A.5 .5 0 0 1 .5 2.12H.12'], t: [.72, 'M.24 .05V1.1A.4 .4 0 0 0 .64 1.5H.76M-.06 .5H.74'],
+    m: [1.64, 'M0 1.63V.91A.41 .41 0 0 1 .82 .91V1.63M.82 .91A.41 .41 0 0 1 1.64 .91V1.63'], n: [1, 'M0 1.63V1A.5 .5 0 0 1 1 1V1.63']
+};
+const wordmark = (() => {
+    let x = 0; const parts = [];
+    for (const ch of 'digitmind') { const [w, d] = LETTERS[ch]; parts.push({ x, d }); x += w + .44; }
+    return { parts, width: x - .44 };
+})();
+const svgNumeral = n => `<svg viewBox="-.2 -.2 1.4 1.9" aria-hidden="true"><path d="${NUMERALS[n]}" fill="none" stroke="currentColor" stroke-width=".31" stroke-linejoin="round"/></svg>`;
+
+// Marks for the two scores. Both look exactly the same upside down, so they suit either side of the board.
+const ICONS = {
+    right: { ring: 'M-.5 0A.5 .5 0 1 1 .5 0A.5 .5 0 1 1 -.5 0Z', dot: .21 },                                         // in its place
+    wrong: { ring: 'M-.5 -.25H.46M.2 -.53L.5 -.25L.2 .03M.5 .25H-.46M-.2 .53L-.5 .25L-.2 -.03', dot: 0 }              // has to move
+};
+const ICON_LINE = .135;
+const svgIcon = k => `<svg viewBox="-.64 -.64 1.28 1.28" role="img" aria-label="${k} place"><path d="${ICONS[k].ring}" fill="none" stroke="currentColor" stroke-width="${ICON_LINE}" stroke-linejoin="round"/><circle r="${ICONS[k].dot}" fill="currentColor"/></svg>`;
+
+const IVORY = '#fbf3e6';
+
+/* ------------------------------------------------------------------ *
+ *  Sound: everything is synthesised, no files
+ * ------------------------------------------------------------------ */
+const sfx = (() => {
+    let ac, bus, room, noise, on = true, lastClick = 0, crowd = 0;
+    try { on = localStorage.getItem('digitmind-sound') !== 'off'; } catch (e) { /* storage may be blocked */ }
+
+    function start() {
+        if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        ac = new AC();
+        const comp = ac.createDynamicsCompressor();
+        comp.threshold.value = -16; comp.ratio.value = 5;
+        bus = ac.createGain(); bus.gain.value = on ? .9 : 0;
+        bus.connect(comp).connect(ac.destination);
+        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+        const n = noise.getChannelData(0);
+        for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+        // A small, soft room so the clicks do not sound glued to the speaker.
+        const len = ac.sampleRate * .5 | 0, ir = ac.createBuffer(2, len, ac.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4.5); }
+        room = ac.createConvolver(); room.buffer = ir;
+        const wet = ac.createGain(); wet.gain.value = .28; room.connect(wet).connect(bus);
+    }
+    function out(pan, wet = 1) {
+        const g = ac.createGain();
+        let tail = g;
+        if (ac.createStereoPanner) { tail = ac.createStereoPanner(); tail.pan.value = Math.max(-.8, Math.min(.8, pan || 0)); g.connect(tail); }
+        tail.connect(bus); if (wet) tail.connect(room);
+        return g;
+    }
+    function tone(t, f, dur, gain, to, { type = 'sine', slide = 0, attack = .001 } = {}) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t);
+        if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+        o.connect(g).connect(to); o.start(t); o.stop(t + dur + .02);
+    }
+    function hiss(t, dur, gain, to, { type = 'bandpass', f = 2000, f2 = 0, q = 1, swell = false } = {}) {
+        const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+        s.buffer = noise; s.loop = true; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t);
+        if (f2) fl.frequency.linearRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(swell ? .0001 : gain, t);
+        if (swell) g.gain.linearRampToValueAtTime(gain, t + dur * .45);
+        g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+        s.connect(fl).connect(g).connect(to); s.start(t, Math.random() * .8); s.stop(t + dur + .02);
+    }
+    const ready = () => ac && on && ac.state !== 'closed';
+    const SCALE = [0, 261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3, 784, 880];
+
+    return {
+        start,
+        get on() { return on; },
+        toggle() {
+            on = !on; start();
+            if (bus) bus.gain.setTargetAtTime(on ? .9 : 0, ac.currentTime, .015);
+            try { localStorage.setItem('digitmind-sound', on ? 'on' : 'off'); } catch (e) { /* storage may be blocked */ }
+        },
+        // One detent of a wheel. Many wheels turning at once thin out instead of piling up.
+        click(pan = 0, pitch = 1, loud = 1) {
+            if (!ready()) return;
+            const t = ac.currentTime;
+            crowd = Math.max(0, crowd - (t - lastClick) * 22);
+            if (t - lastClick < .011) return;
+            lastClick = t; crowd = Math.min(8, crowd + 1);
+            const g = out(pan); g.gain.value = loud / (1 + crowd * .22);
+            const p = pitch * (.96 + Math.random() * .08);
+            hiss(t, .009, .55, g, { type: 'highpass', f: 3200 });
+            tone(t, 2150 * p, .022, .26, g); tone(t, 3480 * p, .014, .15, g);
+            tone(t + .001, 410 * p, .038, .34, g, { slide: 260 * p });
+        },
+        ratchet(pan) { if (!ready()) return; const t = ac.currentTime, g = out(pan); hiss(t, .014, .4, g, { f: 1500, q: 2 }); tone(t, 760, .03, .22, g, { slide: 520 }); },
+        press(pan) {
+            if (!ready()) return;
+            const t = ac.currentTime, g = out(pan);
+            hiss(t, .02, .5, g, { f: 900 }); tone(t, 190, .08, .6, g, { slide: 95 }); tone(t, 1250, .02, .2, g);
+            hiss(t + .1, .012, .25, g, { f: 2400 }); tone(t + .1, 1700, .018, .13, g);
+        },
+        refuse(pan) { if (!ready()) return; const t = ac.currentTime, g = out(pan); for (const d of [0, .11]) { tone(t + d, 170, .09, .5, g, { slide: 120 }); hiss(t + d, .02, .3, g, { f: 500 }); } },
+        note(i, delay = 0, pan = 0, gain = .24) {
+            if (!ready()) return;
+            const t = ac.currentTime + delay, f = SCALE[i], g = out(pan);
+            tone(t, f, 1.1, gain, g, { attack: .003 }); tone(t, f * 2, .5, gain * .28, g); tone(t, f * 5.4, .09, gain * .3, g);
+            hiss(t, .012, gain * .5, g, { f: 1800 });
+        },
+        right(delay, pan) { if (!ready()) return; const t = ac.currentTime + delay, g = out(pan); tone(t, 1318, .7, .13, g); tone(t, 2637, .4, .06, g); tone(t, 3560, .25, .035, g); },
+        wrong(delay, pan) { if (!ready()) return; const t = ac.currentTime + delay, g = out(pan); tone(t, 660, .13, .24, g, { slide: 600 }); tone(t, 1480, .05, .09, g); },
+        hood() {
+            if (!ready()) return;
+            const t = ac.currentTime, g = out(0);
+            hiss(t, .5, .16, g, { f: 700, f2: 1900, q: 1.4, swell: true });
+            for (let i = 0; i < 5; i++) tone(t + .06 + i * .075, 900 + i * 60, .02, .07, g);
+            hiss(t + .5, .03, .5, g, { f: 1100 }); tone(t + .5, 240, .1, .5, g, { slide: 130 });
+        },
+        turn(dur) {
+            if (!ready()) return;
+            const t = ac.currentTime, g = out(0);
+            hiss(t, dur, .34, g, { type: 'lowpass', f: 160, f2: 520, swell: true });
+            hiss(t, dur, .05, g, { f: 900, f2: 1700, q: .8, swell: true });
+            tone(t + dur, 120, .28, .95, g, { slide: 48 }); hiss(t + dur, .07, .6, g, { type: 'lowpass', f: 700 });
+        },
+        win(code) { code.forEach((c, i) => this.note(c, .1 + i * .2)); [1, 3, 4, 6, 8, 9].forEach((c, i) => this.note(c, 1.05 + i * .075, (i - 2.5) * .2, .17)); },
+        lose() { [4, 3, 1].forEach((c, i) => this.note(c, .1 + i * .26, 0, .2)); }
+    };
+})();
+
+/* ------------------------------------------------------------------ *
+ *  Scene
+ * ------------------------------------------------------------------ */
+const T = window.THREE, PI = Math.PI;
+const $ = id => document.getElementById(id);
+const canvas = $('stage');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let renderer;
+if (!T) $('why').textContent = 'The 3D board needs the file lib/three.min.js. Keep the lib folder next to this page.';
+try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('sorry').hidden = false; $('panel').hidden = true; $('tools').hidden = true; return; }
+renderer.toneMapping = T.NeutralToneMapping;
+renderer.toneMappingExposure = 1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFShadowMap;
+
+const scene = new T.Scene();
+const FOV = 19;
+const camera = new T.PerspectiveCamera(FOV, 1, 4, 340);
+
+// Studio lighting: a few soft boxes that the glossy plastic can reflect.
+function lightStudio() {
+    const studio = new T.Scene();
+    const box = (r, g, b, w, h, x, y, z) => {
+        const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color().setRGB(r, g, b), side: T.DoubleSide }));
+        m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m);
+    };
+    studio.background = new T.Color().setRGB(.2, .15, .17);
+    box(8, 7.6, 7.2, 8, 3, -9, 10, -6);
+    box(5, 5, 5.4, 2.5, 12, 13, 5, 0);
+    box(15, 14.4, 14, 30, 1.1, 0, 7.4, -12);
+    box(2, 1.9, 2, 8, 8, -4.2, 15, -9);
+    box(6, 5.6, 5.4, 9, 6, 0, 14, 3);
+    box(2.4, 2.1, 2.1, 12, 3, 0, 5, 14);
+    const pm = new T.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(studio, .035).texture;
+    scene.environmentIntensity = .62;
+    pm.dispose();
+}
+lightStudio();
+// A phone may take the graphics memory from an app in the background; the reflections then have to be made again.
+canvas.addEventListener('webglcontextrestored', () => { lightStudio(); allDirty = true; wake(); });
+const sun = new T.DirectionalLight('#fff1e2', 2.5);
+sun.position.set(-9, 19, -8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.autoUpdate = false;   // redrawn only when the board, hood or button moves
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 4, far: 45 });
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .018; sun.shadow.radius = 5;
+scene.add(sun);
+
+const PLASTIC = { roughness: .55, specularIntensity: .3, clearcoat: .9, clearcoatRoughness: .07 };
+const DECK = '#431838', POD = '#4d1f41', POD_ON = '#8c5279', DARK = '#1b0816';
+
+/* ---------- Geometry helpers ---------- */
+function roundRect(p, x, y, w, h, r) {
+    p.moveTo(x + r, y); p.lineTo(x + w - r, y); p.absarc(x + w - r, y + r, r, -PI / 2, 0);
+    p.lineTo(x + w, y + h - r); p.absarc(x + w - r, y + h - r, r, 0, PI / 2);
+    p.lineTo(x + r, y + h); p.absarc(x + r, y + h - r, r, PI / 2, PI);
+    p.lineTo(x, y + r); p.absarc(x + r, y + r, r, PI, PI * 1.5);
+    return p;
+}
+// Smooth shading across shallow angles only, so bevels look moulded and edges stay crisp.
+function soften(geo, degrees = 38) {
+    if (geo.index) geo = geo.toNonIndexed();
+    const pos = geo.attributes.position, n = pos.count, limit = Math.cos(degrees * PI / 180);
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), faces = [], at = new Map();
+    for (let i = 0; i < n; i += 3) {
+        a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+        const f = b.sub(a).cross(c.sub(a)).clone(); f.unit = f.clone().normalize(); faces.push(f);
+    }
+    const key = i => `${Math.round(pos.getX(i) * 2e3)},${Math.round(pos.getY(i) * 2e3)},${Math.round(pos.getZ(i) * 2e3)}`;
+    for (let i = 0; i < n; i++) { const k = key(i); (at.get(k) || at.set(k, []).get(k)).push(faces[i / 3 | 0]); }
+    const out = new Float32Array(n * 3), sum = new T.Vector3();
+    for (let i = 0; i < n; i++) {
+        const mine = faces[i / 3 | 0].unit; sum.set(0, 0, 0);
+        if (Math.abs(mine.y) > .9999) { mine.toArray(out, i * 3); continue; }   // flat faces stay perfectly flat
+        for (const f of at.get(key(i))) if (f.unit.dot(mine) > limit) sum.add(f);
+        sum.normalize().toArray(out, i * 3);
+    }
+    geo.setAttribute('normal', new T.BufferAttribute(out, 3));
+    return geo;
+}
+function slab(shape, depth, bevel, top, segments = 3, curve = 18) {
+    const g = new T.ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: segments, curveSegments: curve });
+    g.rotateX(-PI / 2); g.translate(0, top - depth + bevel, 0);
+    return soften(g);
+}
+function merge(list) {
+    const total = list.reduce((s, g) => s + g.attributes.position.count, 0), p = new Float32Array(total * 3), n = new Float32Array(total * 3);
+    let o = 0;
+    for (const g of list) { p.set(g.attributes.position.array, o); n.set(g.attributes.normal.array, o); o += g.attributes.position.count * 3; }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(n, 3));
+    return g;
+}
+const add = (parent, geo, mat, { cast = true, receive = true } = {}) => { const m = new T.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; parent.add(m); return m; };
+
+/* ---------- Board layout, seen from the code breaker's side ---------- */
+const PITCH = 1.08;
+const MID = 3.37;
+const X = { wrong: 0 - MID, right: PITCH - MID, digit: [0, 1, 2, 3].map(i => PITCH + 1.44 + i * PITCH - MID), rail: PITCH + 1.44 + 4 * PITCH - MID };
+const DECK_W = 4.15, DECK_D = 6.82, LIP = .34, HW = DECK_W + LIP, HD = DECK_D + LIP;
+const rowZ = r => DECK_D - 1.25 - r * PITCH;
+const CODE_Z = rowZ(ROWS - 1) - 1.72;
+const WHEEL_R = .95, WHEEL_W = .46, SINK = .87;
+const FLOOR = -.86;
+
+const board = new T.Group();
+scene.add(board);
+
+// Frame: a rounded tray with a raised lip.
+{
+    const s = roundRect(new T.Shape(), -HW, -HD, HW * 2, HD * 2, .85);
+    s.holes.push(roundRect(new T.Path(), -DECK_W, -DECK_D, DECK_W * 2, DECK_D * 2, .52));
+    add(board, slab(s, .86, .13, .09, 7, 26), new T.MeshPhysicalMaterial({ color: DECK, ...PLASTIC }));
+}
+/* ---------- Wheels ---------- */
+const wheels = [];
+{
+    const make = (kind, row, x, z, slot) => wheels.push({ kind, row, x, z, slot, p: 0, goal: 0, v: 0, k: 420, c: 30, held: false, lift: 0, liftGoal: 0, id: wheels.length });
+    let d = 0;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) make('digit', r, X.digit[c], rowZ(r), d++);
+    for (let c = 0; c < COLS; c++) make('digit', ROWS, X.digit[c], CODE_Z, d++);
+    for (let r = 0; r < ROWS; r++) make('right', r, X.right, rowZ(r), r);
+    for (let r = 0; r < ROWS; r++) make('wrong', r, X.wrong, rowZ(r), r);
+}
+const digitWheel = (r, c) => wheels[r * COLS + c];
+const rightWheel = r => wheels[(ROWS + 1) * COLS + r];
+const wrongWheel = r => wheels[(ROWS + 1) * COLS + ROWS + r];
+
+// Deck with a round hole for every wheel mount and a channel for the button.
+{
+    const s = roundRect(new T.Shape(), -DECK_W - .1, -DECK_D - .1, DECK_W * 2 + .2, DECK_D * 2 + .2, .5);
+    for (const w of wheels) { const h = new T.Path(); h.absarc(w.x, -w.z, .513, 0, PI * 2, true); s.holes.push(h); }
+    s.holes.push(roundRect(new T.Path(), X.rail - .085, -rowZ(0) - .28, .17, rowZ(0) - CODE_Z + .56, .084));
+    add(board, slab(s, .14, .012, 0, 2, 22), new T.MeshPhysicalMaterial({ color: DECK, ...PLASTIC }));
+    const under = add(board, new T.PlaneGeometry(DECK_W * 2, DECK_D * 2), new T.MeshStandardMaterial({ color: DARK, roughness: 1, side: T.DoubleSide }));
+    under.rotation.x = -PI / 2; under.position.y = -.4;
+    const groove = add(board, new T.BoxGeometry(.035, .02, rowZ(0) - rowZ(ROWS - 1) + .9), new T.MeshStandardMaterial({ color: DARK, roughness: .8 }), { cast: false });
+    groove.position.set((X.right + X.digit[0]) / 2, -.006, (rowZ(0) + rowZ(ROWS - 1)) / 2);
+}
+
+// Round mounts. They swivel when the board turns, so digits always stand upright for the reader.
+const COUNT = wheels.length;
+const pods = (() => {
+    const s = new T.Shape(); s.absarc(0, 0, .5, 0, PI * 2);
+    s.holes.push(roundRect(new T.Path(), -.281, -.447, .562, .894, .14));
+    const m = new T.InstancedMesh(slab(s, .1, .016, .014, 2, 24), new T.MeshPhysicalMaterial({ color: '#ffffff', ...PLASTIC }), COUNT);
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; board.add(m);
+    const c = new T.Color(POD);
+    for (let i = 0; i < COUNT; i++) m.setColorAt(i, c);
+    return m;
+})();
+
+// Drums: a cylinder whose texture is the unrolled strip of digits.
+const drumGeometry = (() => {
+    const N = 144, p = [], n = [], uv = [], ix = [], hw = WHEEL_W / 2;
+    for (let i = 0; i <= N; i++) {
+        const a = i / N * PI * 2, c = Math.cos(a), s = Math.sin(a);
+        for (const e of [-1, 1]) { p.push(e * hw, WHEEL_R * c, WHEEL_R * s); n.push(0, c, s); uv.push((e + 1) / 2, 1 - i / N); }
+        if (i < N) { const k = i * 2; ix.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    return g;
+})();
+function shadeIntoSlot(mat) { // only the digit on top is fully lit, its neighbours fade into the slot; what is below the board is hidden
+    mat.onBeforeCompile = s => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRise;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvRise = (instanceMatrix * vec4(transformed, 1.0)).y;\n#else\nvRise = 1.0;\n#endif');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRise;')
+            .replace('#include <opaque_fragment>', 'if (vRise < -.35) discard;\noutgoingLight *= mix(.08, .3, smoothstep(-.02, .04, vRise)) + .76 * smoothstep(.04, .06, vRise);\n#include <opaque_fragment>');
+    };
+    return mat;
+}
+const TEX_W = 256, TEX_H = 4096;
+const tapes = {};
+function makeTape(name) {
+    const cv = document.createElement('canvas'); cv.width = TEX_W; cv.height = TEX_H;
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tapes[name] = { cv, tex };
+    return shadeIntoSlot(new T.MeshPhysicalMaterial({ map: tex, roughness: .6, specularIntensity: .3, clearcoat: .16, clearcoatRoughness: .3 }));
+}
+const drums = {}; let rims;
+{
+    // A raised, rounded flange on both sides of each drum. It is round, so only the arc in the slot is built and it stays put.
+    const edge = [[-.02, -.05], [-.02, .012], [-.013, .02], [.013, .02], [.02, .012], [.02, -.05]];
+    const one = side => { const g = new T.LatheGeometry(edge.map(([x, y]) => new T.Vector2(WHEEL_R + y, x)), 22, 0, 1.24).toNonIndexed(); g.rotateY(PI / 2 - .62); g.rotateZ(PI / 2); g.translate(side * (WHEEL_W / 2 + .018), 0, 0); return g; };
+    const rimGeometry = merge([one(-1), one(1)]);
+    const grip = shadeIntoSlot(new T.MeshPhysicalMaterial({ color: '#6a3a5b', roughness: .5, clearcoat: 1, clearcoatRoughness: .1, side: T.DoubleSide }));
+    const digits = makeTape('digits'), scores = makeTape('scores');
+    drums.digit = new T.InstancedMesh(drumGeometry, digits, (ROWS + 1) * COLS);
+    drums.right = new T.InstancedMesh(drumGeometry, scores, ROWS);
+    drums.wrong = new T.InstancedMesh(drumGeometry, scores, ROWS);
+    rims = new T.InstancedMesh(rimGeometry, grip, COUNT);
+    for (const m of [...Object.values(drums), rims]) { m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); board.add(m); }
+}
+// Wheel positions sit one tile apart; the empty spot has a bare tile on either side so it reads as empty.
+const levelsOf = w => w.kind === 'digit' ? level : 4;
+const tileAngle = (i, n) => i === 0 ? 0 : (i + 1) * PI * 2 / (n + 3);
+function detent(k, n) { const m = n + 1, turns = Math.floor(k / m); return turns * PI * 2 + tileAngle(k - turns * m, n); }
+function angleOf(w) {
+    const n = levelsOf(w), k = Math.floor(w.p), f = w.p - k, a = detent(k, n);
+    return a + (detent(k + 1, n) - a) * (f - Math.sin(f * PI * 2) / (PI * 2) * .8);   // sticks slightly at each detent
+}
+function drawTape(name, n) {
+    const { cv, tex } = tapes[name], g = cv.getContext('2d');
+    const ux = TEX_W / WHEEL_W, uy = TEX_H / (PI * 2 * WHEEL_R), size = .212;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#2a0f23'; g.fillRect(0, 0, TEX_W, TEX_H);
+    g.strokeStyle = '#fff'; g.lineWidth = .33; g.lineJoin = 'round';
+    for (let i = 1; i <= n; i++) {
+        const d = digitOf(i), wide = d === 1 ? .7 : d === 4 ? 1.1 : 1;
+        g.setTransform(ux * size, 0, 0, uy * size, TEX_W / 2 - wide / 2 * ux * size, (tileAngle(i, n) * WHEEL_R - .75 * size) * uy);
+        g.stroke(new Path2D(NUMERALS[d]));
+    }
+    tex.needsUpdate = true;
+}
+function roundRect2d(g, x, y, w, h, r) { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+let level = 6;
+drawTape('scores', 4);
+
+/* ---------- Hood over the code ---------- */
+const hood = new T.Group();
+let nameplate;
+{
+    const cx = (X.digit[0] + X.digit[3]) / 2, half = PITCH * 1.5 + .57, r1 = .8, r0 = .75, arc = 108 * PI / 180;
+    hood.position.set(cx, 0, CODE_Z); board.add(hood);
+    const mat = new T.MeshPhysicalMaterial({ color: '#f4e9d8', roughness: .4, clearcoat: 1, clearcoatRoughness: .12 });
+    const shell = new T.Shape(); shell.absarc(0, 0, r1, 0, arc); shell.absarc(0, 0, r0, arc, 0, true);
+    const cheek = new T.Shape(); cheek.moveTo(0, 0); cheek.absarc(0, 0, r1, 0, arc); cheek.lineTo(0, 0);
+    const lay = (shape, w, x) => { const g = new T.ExtrudeGeometry(shape, { depth: w, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelOffset: -.012, bevelSegments: 2, curveSegments: 40 }); g.rotateY(-PI / 2); g.translate(x + w, 0, 0); return soften(g); };
+    add(hood, lay(shell, half * 2, -half), mat);
+    add(hood, lay(cheek, .05, -half), mat); add(hood, lay(cheek, .05, half - .05), mat);
+    // Wordmark on the side that faces the code breaker.
+    const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 384;
+    const g = cv.getContext('2d'), k = 1380 / wordmark.width;
+    g.strokeStyle = '#431838'; g.lineWidth = .27; g.lineJoin = 'round';
+    for (const { x, d } of wordmark.parts) { g.setTransform(k, 0, 0, k, 78 + x * k, 62); g.stroke(new Path2D(d)); }
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    const w = 2.35, h = w / 4, mid = 50 * PI / 180, N = 16, p = [], n = [], uv = [], ix = [];
+    for (let i = 0; i <= N; i++) {
+        const a = mid + (i / N - .5) * h / r1, c = Math.cos(a), s = Math.sin(a);
+        for (const e of [-1, 1]) { p.push(e * w / 2, s * (r1 + .004), c * (r1 + .004)); n.push(0, s, c); uv.push((e + 1) / 2, i / N); }
+        if (i < N) { const q = i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    }
+    const patch = new T.BufferGeometry();
+    patch.setAttribute('position', new T.Float32BufferAttribute(p, 3)); patch.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+    patch.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); patch.setIndex(ix);
+    nameplate = add(hood, patch, new T.MeshPhysicalMaterial({ map: tex, transparent: true, roughness: .4, clearcoat: 1, clearcoatRoughness: .12, polygonOffset: true, polygonOffsetFactor: -2 }), { cast: false });
+}
+const HOOD = { closed: 0, facing: 31 * PI / 180, flipped: -107 * PI / 180, sunk: 112 * PI / 180 };
+
+/* ---------- Button that travels along the rows ---------- */
+const slider = new T.Group(), button = new T.Group();
+let glow;
+{
+    const steel = new T.MeshStandardMaterial({ color: '#dccfd5', metalness: 1, roughness: .22 });
+    const rod = add(board, new T.CylinderGeometry(.045, .045, rowZ(0) - CODE_Z + .5, 20), steel);
+    rod.rotation.x = PI / 2; rod.position.set(X.rail, -.05, (rowZ(0) + CODE_Z) / 2);
+    const lathe = pts => new T.LatheGeometry(pts.map(([x, y]) => new T.Vector2(x, y)), 64);
+    add(slider, lathe([[.42, .0], [.42, .045], [.405, .07], [.38, .08], [.325, .08], [.31, .065], [.305, 0]]), steel);
+    const cap = lathe([[.292, -.1], [.292, .13], [.284, .155], [.265, .172], [.2, .186], [.1, .192], [0, .194]]);
+    add(button, cap, new T.MeshPhysicalMaterial({ color: '#f4e9d8', roughness: .38, clearcoat: 1, clearcoatRoughness: .1 }));
+    glow = add(slider, new T.TorusGeometry(.352, .02, 12, 72), new T.MeshStandardMaterial({ color: '#5a2a4c', emissive: '#ffd27a', emissiveIntensity: 0, roughness: .5 }), { cast: false });
+    glow.rotation.x = PI / 2; glow.position.y = .082;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d'); g.strokeStyle = '#431838'; g.lineWidth = 34; g.lineJoin = 'round'; g.beginPath(); g.moveTo(60, 134); g.lineTo(108, 184); g.lineTo(198, 78); g.stroke();
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    const tick = add(button, new T.PlaneGeometry(.34, .34), new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .4 }), { cast: false });
+    tick.rotation.x = -PI / 2; tick.position.y = .197;
+    slider.add(button); slider.position.set(X.rail, 0, rowZ(0)); board.add(slider);
+}
+
+/* ---------- Score marks, printed at both ends of their column ---------- */
+for (const k in ICONS) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d'); g.setTransform(200, 0, 0, 200, 128, 128);
+    g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = ICON_LINE; g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[k].ring));
+    g.beginPath(); g.arc(0, 0, ICONS[k].dot, 0, PI * 2); g.fill();
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    const print = new T.MeshStandardMaterial({ map: tex, transparent: true, roughness: .5 });
+    for (const z of [rowZ(0) + .87, rowZ(ROWS - 1) - .87]) {
+        const m = add(board, new T.PlaneGeometry(.6, .6), print, { cast: false });
+        m.rotation.x = -PI / 2; m.position.set(X[k], .004, z);
+    }
+}
+
+/* ---------- Table ---------- */
+let contact;
+{
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+    const g = cv.getContext('2d'), r = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    r.addColorStop(0, '#ecb9bd'); r.addColorStop(.4, '#dda5ac'); r.addColorStop(1, '#b97f8d');
+    g.fillStyle = r; g.fillRect(0, 0, 512, 512);
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
+    const table = add(scene, new T.PlaneGeometry(90, 90), new T.MeshLambertMaterial({ map: tex, dithering: true }), { cast: false });
+    table.rotation.x = -PI / 2; table.position.y = FLOOR;
+    // Soft contact shadow that travels with the board.
+    const sv = document.createElement('canvas'); sv.width = 512; sv.height = 768;
+    const s = sv.getContext('2d'); s.shadowColor = '#fff'; s.shadowBlur = 62; s.shadowOffsetX = 2000; s.fillStyle = '#fff';
+    for (let i = 0; i < 2; i++) { s.beginPath(); roundRect2d(s, 96 - 2000, 96, 320, 576, 40); s.fill(); }
+    contact = new T.Mesh(new T.PlaneGeometry(HW * 2 * 512 / 330, HD * 2 * 768 / 586), new T.MeshBasicMaterial({ color: '#3c0f26', map: new T.CanvasTexture(sv), transparent: true, depthWrite: false, opacity: .62, dithering: true }));
+    contact.rotation.order = 'YXZ'; contact.rotation.x = -PI / 2; contact.position.y = FLOOR + .006; scene.add(contact);
+}
+
+/* ---------- Rings that mark the wheels in use ---------- */
+const rings = [0, 1, 2, 3].map(() => {
+    const m = new T.Mesh(new T.RingGeometry(.5, .54, 72), new T.MeshBasicMaterial({ color: IVORY, transparent: true, opacity: 0, depthWrite: false }));
+    m.rotation.x = -PI / 2; m.position.y = .018; m.renderOrder = 2; board.add(m);
+    return m;
+});
+
+/* ------------------------------------------------------------------ *
+ *  Motion: tweens, wheel springs, camera
+ * ------------------------------------------------------------------ */
+const ease = { inOut: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, out: t => 1 - Math.pow(1 - t, 3), line: t => t };
+const tweens = new Set(), moving = {};
+// Movements of the same part share a name, so a new one replaces the one still running.
+function halt(part) { const tw = moving[part]; if (tw && tweens.delete(tw)) tw.done(); delete moving[part]; }
+function tween(ms, step, curve = ease.inOut, part = '') {
+    if (part) halt(part);
+    return new Promise(done => { const tw = { t: 0, ms: Math.max(1, ms), step, curve, done }; tweens.add(tw); if (part) moving[part] = tw; wake(); });
+}
+const wait = ms => tween(ms, null, ease.line);
+
+const view = {
+    az: .5, el: .72, azGoal: .5, elGoal: .72, zoom: 1, zoomGoal: 1, orbitAz: 0, orbitEl: 0, orbitAzGoal: 0, orbitElGoal: 0,
+    px: 0, py: 0, pxGoal: 0, pyGoal: 0, back: 1, rect: null, rectGoal: null, focusZ: 0, focusGoal: 0, unit: 60
+};
+const MENU_AZ = .56, MENU_EL = .74;
+let W = 1, H = 1, sharp = Math.min(devicePixelRatio || 1, 2), slow = 0, running = false, before = 0, podTurn = 0, allDirty = true;
+
+function wake() { if (!running) { running = true; before = performance.now(); requestAnimationFrame(frame); } }
+
+const corners = []; for (const x of [-HW, HW]) for (const y of [FLOOR, .25]) for (const z of [-HD, HD]) corners.push([x, y, z]);
+// Distance and offset that make the board fill the given part of the window.
+function solveView(az, el, rect) {
+    const sa = Math.sin(az), ca = Math.cos(az), se = Math.sin(el), ce = Math.cos(el), f = H / 2 / Math.tan(FOV * PI / 360);
+    const pts = corners.map(([x, y, z]) => [x * ca - z * sa, -x * sa * se + y * ce - z * ca * se, x * sa * ce + y * se + z * ca * ce]);
+    const span = d => { let a = 1e9, b = -1e9, c = 1e9, e = -1e9; for (const [r, u, t] of pts) { const s = f / (d - t); a = Math.min(a, r * s); b = Math.max(b, r * s); c = Math.min(c, u * s); e = Math.max(e, u * s); } return [a, b, c, e]; };
+    let lo = 12, hi = 240;
+    for (let i = 0; i < 26; i++) { const d = (lo + hi) / 2, [a, b, c, e] = span(d); (b - a > rect.w || e - c > rect.h) ? lo = d : hi = d; }
+    const [a, b, c, e] = span(hi);
+    return { d: hi, cx: (a + b) / 2, cy: (c + e) / 2, f };
+}
+function placeCamera() {
+    const az = view.az + view.orbitAz, el = Math.min(1.45, Math.max(.42, view.el + view.orbitEl)), s = solveView(az, el, view.rect);
+    const d = s.d * view.back / view.zoom, k = Math.min(1, Math.max(0, (view.zoom - 1) / .8)), tz = view.focusZ * k;
+    const a = az + view.px * .045, e = el + view.py * .03;
+    view.unit = s.f / d;
+    camera.position.set(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + tz);
+    camera.lookAt(0, 0, tz);
+    const cx = view.rect.x + view.rect.w / 2, cy = view.rect.y + view.rect.h / 2, q = 1 - k;
+    camera.setViewOffset(W, H, W / 2 + s.cx * q - cx, H / 2 - s.cy * q - cy, W, H);
+}
+const M = new T.Matrix4(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), V = new T.Vector3(), ONE = new T.Vector3(1, 1, 1), UP = new T.Vector3(0, 1, 0), SIDE = new T.Vector3(1, 0, 0);
+function placeWheel(w, podsToo) {
+    Q.setFromAxisAngle(UP, podTurn);
+    if (podsToo) { pods.setMatrixAt(w.id, M.compose(V.set(w.x, 0, w.z), Q, ONE)); pods.instanceMatrix.needsUpdate = true; }
+    if (podsToo) { rims.setMatrixAt(w.id, M.compose(V.set(w.x, -SINK, w.z), Q, ONE)); rims.instanceMatrix.needsUpdate = true; }
+    drums[w.kind].setMatrixAt(w.slot, M.compose(V.set(w.x, -SINK, w.z), Q.multiply(Q2.setFromAxisAngle(SIDE, -angleOf(w))), ONE));
+    drums[w.kind].instanceMatrix.needsUpdate = true;
+}
+const panOf = w => (podTurn ? -1 : 1) * w.x / 5;
+const pitchOf = w => w.kind === 'right' ? 1.32 : w.kind === 'wrong' ? .8 : 1;
+const podColor = new T.Color(), POD_A = new T.Color(POD), POD_B = new T.Color(POD_ON), POD_BAD = new T.Color('#b2372a');
+
+function frame(now) {
+    const dt = Math.min(.1, (now - before) / 1000); before = now;
+    let busy = false;
+    // On a machine that cannot keep up, trade some sharpness for smooth motion.
+    slow = dt > .036 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow > 30 && sharp > 1.25) { sharp = Math.max(1.25, sharp - .375); slow = 0; layout(); }
+
+    for (const tw of [...tweens]) {
+        tw.t = Math.min(1, tw.t + dt * 1000 / tw.ms);
+        if (tw.step) tw.step(tw.curve(tw.t));
+        if (tw.t >= 1) { tweens.delete(tw); tw.done(); }
+        busy = true;
+    }
+    if (tweens.size) busy = true;
+
+    for (const w of wheels) {
+        let moved = false;
+        if (!w.held && (w.p !== w.goal || w.v)) {
+            const n = Math.ceil(dt * 240), h = dt / n;
+            for (let i = 0; i < n; i++) {
+                const was = Math.round(w.p);
+                w.v += ((w.goal - w.p) * w.k - w.v * w.c) * h; w.p += w.v * h;
+                if (Math.round(w.p) !== was) sfx.click(panOf(w), pitchOf(w), w.loud);
+            }
+            if (Math.abs(w.goal - w.p) < .002 && Math.abs(w.v) < .03) { w.v = 0; settle(w); }
+            moved = busy = true;
+        }
+        if (moved || w.held || allDirty) placeWheel(w, allDirty);
+        if (w.lift !== w.liftGoal) {
+            w.lift += (w.liftGoal - w.lift) * Math.min(1, dt * 9); if (Math.abs(w.lift - w.liftGoal) < .01) w.lift = w.liftGoal;
+            podColor.copy(POD_A).lerp(POD_B, w.lift); pods.setColorAt(w.id, podColor); pods.instanceColor.needsUpdate = true; busy = true;
+        }
+    }
+    if (allDirty || moving.hood || moving.slider || moving.button) sun.shadow.needsUpdate = true;
+    allDirty = false;
+
+    rings.forEach((r, i) => {
+        const w = active[i], bad = w && clash.has(w), goal = !w ? 0 : bad ? 1 : (w === hover || (keys && i === focus)) ? 1 : .0;
+        if (w) r.position.set(w.x, .018, w.z);
+        r.material.color.set(bad ? '#ff5a3c' : IVORY);
+        const o = r.material.opacity; if (o !== goal) { r.material.opacity = Math.abs(goal - o) < .02 ? goal : o + (goal - o) * Math.min(1, dt * 14); busy = true; }
+    });
+    const lit = armed ? 1.7 : 0, e = glow.material.emissiveIntensity;
+    if (e !== lit) { glow.material.emissiveIntensity = Math.abs(lit - e) < .02 ? lit : e + (lit - e) * Math.min(1, dt * 10); busy = true; }
+
+    const follow = (key, goal, speed, eps) => { const d = view[goal] - view[key]; if (!d) return; view[key] = Math.abs(d) < eps ? view[goal] : view[key] + d * Math.min(1, dt * speed); busy = true; };
+    follow('az', 'azGoal', 3.4, 1e-4); follow('el', 'elGoal', 3.4, 1e-4); follow('zoom', 'zoomGoal', 8, 1e-3); follow('focusZ', 'focusGoal', 4, 1e-3);
+    follow('orbitAz', 'orbitAzGoal', 12, 1e-4); follow('orbitEl', 'orbitElGoal', 12, 1e-4); follow('px', 'pxGoal', 4, 1e-3); follow('py', 'pyGoal', 4, 1e-3);
+    for (const k of ['x', 'y', 'w', 'h']) { const d = view.rectGoal[k] - view.rect[k]; if (d) { view.rect[k] = Math.abs(d) < .4 ? view.rectGoal[k] : view.rect[k] + d * Math.min(1, dt * 4.2); busy = true; } }
+
+    document.body.classList.toggle('over', view.zoomGoal > 1.08 || Math.abs(view.orbitAzGoal) > .2);
+    placeCamera();
+    renderer.render(scene, camera);
+    if (busy) requestAnimationFrame(frame); else running = false;
+}
+
+function layout() {
+    W = innerWidth; H = innerHeight;
+    renderer.setPixelRatio(sharp); renderer.setSize(W, H, false);
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+    const upright = W <= H, menu = !$('menu').hidden;
+    let r;
+    if (!upright) { const left = $('panel').getBoundingClientRect().right + W * .02; r = { x: left, y: H * .035, w: W - left - W * .045, h: H * .93 };
+        const free = $('tools').getBoundingClientRect().left - 8; // keep the top corner of the board clear of the buttons
+        if (!menu && r.x + r.w / 2 + r.h * .33 > free) r.w = Math.max(r.h * .6, 2 * (free - r.h * .33 - r.x)); }
+    else if (menu) { r = { x: W * .06, y: 20, w: W * .88, h: $('menu').getBoundingClientRect().top - 34 }; }
+    else { const top = $('detail').getBoundingClientRect().bottom + 12, low = $('controls').getBoundingClientRect().top - 14; r = { x: 10, y: top, w: W - 20, h: low - top }; }
+    r.w = Math.max(120, r.w); r.h = Math.max(120, r.h);
+    view.elGoal = menu ? MENU_EL : upright ? 1.27 : 1.03;   // look down more steeply on a tall screen
+    view.rectGoal = r; if (!view.rect) view.rect = { ...r };
+    wake();
+}
+
+/* ---------- Moving parts ---------- */
+const valueOf = w => { const m = levelsOf(w) + 1; return ((Math.round(w.goal) % m) + m) % m; };
+function settle(w) { const m = levelsOf(w) + 1; w.goal = w.p = ((Math.round(w.goal) % m) + m) % m; }
+// Turn a wheel to a value: the short way round, or with extra full turns for show.
+function turnTo(w, value, { turns = 0, k = 420, c = 30, loud = 1 } = {}) {
+    const m = levelsOf(w) + 1, now = Math.round(w.goal);
+    let step = (((value - now) % m) + m) % m;
+    if (!turns && step > m / 2) step -= m;
+    w.goal = now + step + turns * m; w.k = k; w.c = c; w.loud = loud; wake();
+}
+const nudge = (w, by) => { w.goal = Math.round(w.goal) + by; w.k = 420; w.c = 30; w.loud = 1; wake(); };
+
+let waveId = 0;
+function wave(valueFor, { turns = 1, from = 0, gap = 42 } = {}) {
+    const id = ++waveId;
+    return Promise.all(wheels.map(async w => {
+        const across = (w.x + 4) * .8, along = Math.abs(w.row - from);
+        await wait((along * 1.5 + across) * gap * .7);
+        if (id !== waveId) return;
+        const v = valueFor(w); if (turns || valueOf(w) !== v) turnTo(w, v, { turns: calm ? 0 : turns, k: 34, c: 10.5, loud: .5 });
+    }));
+}
+async function turnBoard(turned) {
+    halt('board');
+    const from = board.rotation.y, to = turned ? PI : 0, high = board.position.y / 1.1;
+    if (Math.abs(from - to) < .01 && high < .01) return;
+    const ms = calm ? 500 : 2100; sfx.turn(ms / 1000 * .93);
+    await tween(ms, t => {
+        board.rotation.y = from + (to - from) * t; podTurn = -board.rotation.y;
+        const up = Math.min(1, Math.sin(t * PI) + high * (1 - t)); board.position.y = up * 1.1; board.rotation.z = up * .05 * (turned ? 1 : -1);
+        contact.rotation.y = board.rotation.y; contact.material.opacity = .62 - up * .36; view.back = 1 + up * .3;
+        slider.rotation.y = podTurn; allDirty = true;
+        nameplate.material.opacity = Math.max(0, Math.cos(board.rotation.y));   // never upside down
+    }, ease.inOut, 'board');
+}
+function moveHood(to) {
+    halt('hood'); const from = hood.rotation.x; if (Math.abs(from - to) < .01) return Promise.resolve();
+    sfx.hood(); return tween(calm ? 200 : 620, t => { hood.rotation.x = from + (to - from) * t; hood.visible = hood.rotation.x < HOOD.sunk - .02; }, ease.inOut, 'hood');
+}
+function moveSlider(z) {
+    halt('slider'); const from = slider.position.z; if (Math.abs(from - z) < .01) return Promise.resolve();
+    let notch = 0; const steps = Math.max(1, Math.round(Math.abs(z - from) / PITCH * 2));
+    return tween(180 + steps * 40, t => {
+        slider.position.z = from + (z - from) * t;
+        const k = Math.floor(t * steps); if (k !== notch) { notch = k; sfx.ratchet(podTurn ? -.5 : .5); }
+    }, ease.inOut, 'slider');
+}
+const pushButton = () => { sfx.press(podTurn ? -.6 : .6); tween(210, t => { button.position.y = -.085 * Math.sin(Math.min(1, t * 1.2) * PI); }, ease.line, 'button'); };
+
+/* ------------------------------------------------------------------ *
+ *  Game flow
+ * ------------------------------------------------------------------ */
+let game = { id: 0, side: null, phase: 'menu', row: 0 };
+let active = [], focus = 0, hover = null, keys = false, armed = false, clash = new Set();
+
+let detailText = '';
+function showDetail(text) { detailText = text; $('detail').innerHTML = text.replace(/\{(right|wrong)\}/g, (m, k) => svgIcon(k)); }
+function say(headline, detail = '') {
+    if (headline !== $('headline').textContent) instruction = null;
+    $('headline').textContent = headline; showDetail(detail);
+    $('live').textContent = `${headline}. ${detail.replace(/[{}]/g, '')}`;
+    if (W <= H) layout();
+}
+// A warning stays until the next change on the board, then the instruction returns.
+let instruction = null;
+function warn(text) { if (instruction === null) instruction = detailText; say($('headline').textContent, text); }
+function setAction(text) { $('action').textContent = text || ''; $('action').hidden = !text; }
+// The wheels in screen order, left to right, for whoever is at the board.
+const inReadingOrder = r => { const l = [0, 1, 2, 3].map(c => digitWheel(r, c)); return game.side === 'set' ? l.reverse() : l; };
+
+function activate(list, row) {
+    active = list; focus = 0; clash = new Set(); hover = null;
+    for (const w of wheels) w.liftGoal = list.includes(w) ? 1 : 0;
+    if (row !== undefined) view.focusGoal = (game.side === 'set' ? -1 : 1) * (row === ROWS ? CODE_Z : rowZ(row)) * .75;
+    check(); wake();
+}
+const NAMES = i => String(digitOf(i));
+function range() { return level === 10 ? '0 to 9' : `1 to ${level}`; }
+
+// Is the row on the board complete and valid? Also lights the button.
+function check() {
+    const v = active.map(valueOf); clash = new Set();
+    if (instruction !== null) { showDetail(instruction); instruction = null; if (W <= H) layout(); }
+    if (game.phase === 'guess' || game.phase === 'code') {
+        active.forEach((w, i) => { if (v[i] && v.indexOf(v[i]) !== v.lastIndexOf(v[i])) clash.add(w); });
+        armed = v.every(Boolean) && !clash.size;
+    } else armed = game.phase === 'score';
+    wake(); return armed;
+}
+const howTo = matchMedia('(pointer: coarse)').matches ? 'Drag a wheel, or tap its top or bottom half.' : 'Drag or scroll a wheel, click its top or bottom half, or type the digits.';
+
+async function begin(side) {
+    const id = game.id + 1; game = { id, side, phase: 'busy', row: 0, tries: 0 };
+    keys = false; activate([]); setAction(''); $('after').hidden = true;
+    $('menu').hidden = true; $('play').hidden = false; $('menuBtn').hidden = $('viewBtn').hidden = false;
+    view.azGoal = 0; resetView();
+    say(side === 'break' ? 'The computer is hiding a code' : 'The board turns to you'); layout();
+    canvas.focus({ preventScroll: true });
+    const turned = side === 'set';
+    await Promise.all([
+        turnBoard(turned),
+        wave(() => 0, { turns: 1, gap: 34 }),
+        (async () => { if (hood.rotation.x < -.1 || hood.rotation.x > .8) await wait(500); await moveHood(turned ? HOOD.facing : HOOD.closed); })(),
+        moveSlider(turned ? CODE_Z : rowZ(0))
+    ]);
+    if (game.id !== id) return;
+    if (side === 'break') {
+        game.code = pickOne(allCodes(level));
+        for (let i = 0; i < 4; i++) { sfx.click(-.2 + i * .15, .7, .5); await wait(130); }
+        if (game.id === id) nextGuess();
+    } else {
+        game.left = allCodes(level); game.phase = 'code';
+        activate(inReadingOrder(ROWS), ROWS);
+        say('Set your code', `Four different digits, ${range()}. ${howTo}`); setAction('Lock the code');
+    }
+}
+
+function nextGuess() {
+    game.phase = 'guess'; activate(inReadingOrder(game.row), game.row);
+    const last = game.last;
+    say(`Guess ${game.row + 1} of ${ROWS}`, last ? scoreText(last) : `Four different digits, ${range()}. ${howTo}`);
+    setAction('Check guess');
+}
+const scoreText = s => !s.right && !s.wrong ? 'None of those digits are in the code.' : `Last guess: ${s.right || 'none'} in the right place, ${s.wrong || 'none'} in the wrong place.`;
+
+function confirm() {
+    if (!['guess', 'code', 'score'].includes(game.phase)) return;
+    sfx.start(); pushButton();
+    if (!check()) {
+        sfx.refuse();
+        const v = active.map(valueOf), twice = v.find((x, i) => x && v.indexOf(x) !== i);
+        warn(twice ? `The ${NAMES(twice)} is on two wheels. Every digit in a code is different.` : 'Some wheels are still empty. Give all four a digit.');
+        return;
+    }
+    ({ guess: submitGuess, code: lockCode, score: submitScore })[game.phase]();
+}
+
+async function showScore(row, s) {
+    const g = rightWheel(row), w = wrongWheel(row), slow = { turns: calm ? 0 : 1, k: 46, c: 12.5, loud: .9 };
+    turnTo(g, s.right, slow); for (let i = 0; i < s.right; i++) sfx.right(.62 + i * .1, panOf(g));
+    await wait(420);
+    turnTo(w, s.wrong, slow); for (let i = 0; i < s.wrong; i++) sfx.wrong(.62 + i * .1, panOf(w));
+    await wait(950);
+}
+
+async function submitGuess() {
+    const id = game.id, row = game.row, guess = active.map(valueOf);
+    game.phase = 'busy'; activate([], row); setAction('');
+    guess.forEach((d, i) => sfx.note(d, .1 + i * .09, -.2 + i * .15, .13));
+    await wait(430); if (game.id !== id) return;
+    const s = game.last = scoreOf(guess, game.code);
+    await showScore(row, s); if (game.id !== id) return;
+    if (s.right === 4) return finish(true, row);
+    if (row + 1 === ROWS) return finish(false, row);
+    game.row++; await moveSlider(rowZ(game.row));
+    if (game.id === id) nextGuess();
+}
+
+async function lockCode() {
+    const id = game.id; game.code = active.map(valueOf);
+    game.phase = 'busy'; activate([]); setAction('');
+    say('Code locked', 'The hood keeps it out of the computer\'s sight.');
+    await wait(300); await moveSlider(rowZ(0)); if (game.id === id) computerGuess();
+}
+async function computerGuess() {
+    const id = game.id, row = game.row; game.phase = 'busy'; activate([], row); setAction('');
+    say(`The computer makes guess ${row + 1}`, game.left.length === 1 ? 'Only one code still fits your scores.' : `${game.left.length.toLocaleString('en')} codes still fit${row ? ' your scores' : ''}.`);
+    await wait(650); if (game.id !== id) return;
+    game.guess = pickOne(game.left);
+    const line = inReadingOrder(row);
+    for (let i = 0; i < 4; i++) { turnTo(line[i], game.guess[i], { turns: calm ? 0 : 1, k: 70, c: 15 }); await wait(190); if (game.id !== id) return; }
+    await wait(520); if (game.id !== id) return;
+    game.phase = 'score'; activate([rightWheel(row), wrongWheel(row)], row);
+    say(`Score guess ${row + 1}`, 'Turn {right} to the number of digits in the right place and {wrong} to the number in the wrong place. Leave a wheel empty for none.');
+    $('live').textContent = `The computer guessed ${game.guess.map(NAMES).join(' ')}. Set the right place wheel, then the wrong place wheel.`;
+    setAction('Give score');
+}
+async function submitScore() {
+    const id = game.id, row = game.row, given = { right: valueOf(rightWheel(row)), wrong: valueOf(wrongWheel(row)) }, s = scoreOf(game.guess, game.code);
+    const rightOff = given.right !== s.right, wrongOff = given.wrong !== s.wrong;
+    if (rightOff || wrongOff) {
+        sfx.refuse();
+        if (rightOff) clash.add(rightWheel(row)); if (wrongOff) clash.add(wrongWheel(row));
+        warn(rightOff && wrongOff ? 'Neither wheel matches your code yet. Compare the guess with the code in front of you.' : rightOff ? 'The {right} wheel does not match your code. It counts digits in the right place.' : 'The {wrong} wheel does not match your code. It counts digits that are in the code, but in another place.');
+        return;
+    }
+    game.phase = 'busy'; activate([], row); setAction('');
+    for (let i = 0; i < s.right; i++) sfx.right(.12 + i * .1, .4); for (let i = 0; i < s.wrong; i++) sfx.wrong(.3 + i * .1, .6);
+    await wait(420); if (game.id !== id) return;
+    if (s.right === 4) return finish(true, row);
+    game.left = game.left.filter(c => { const t = scoreOf(game.guess, c); return t.right === s.right && t.wrong === s.wrong; });
+    if (row + 1 === ROWS) return finish(false, row);
+    game.row++; await moveSlider(rowZ(game.row));
+    if (game.id === id) computerGuess();
+}
+
+async function finish(cracked, row) {
+    const id = game.id, n = row + 1, won = cracked === (game.side === 'break'), code = game.code.map(NAMES).join(' ');
+    game.phase = 'over'; activate([]); setAction('');
+    const tries = n === 1 ? 'the first guess' : `${n} guesses`;
+    if (game.side === 'break') {
+        say(cracked ? `Cracked in ${tries}` : 'Out of guesses', `The code was ${code}.`);
+        inReadingOrder(ROWS).forEach((w, i) => { w.p = w.goal = game.code[i]; w.v = 0; placeWheel(w); });
+        await moveHood(HOOD.flipped);
+    } else {
+        say(cracked ? `The computer cracked it in ${tries}` : 'Your code held', cracked ? `Your code was ${code}.` : `Ten guesses were not enough for ${code}.`);
+        await moveHood(HOOD.sunk);
+    }
+    if (game.id !== id) return;
+    $('after').hidden = false; layout(); if (keys) $('again').focus();
+    if (won) {
+        sfx.win(game.code);
+        // Every wheel takes a full turn, rolling outward from the winning row.
+        await wait(950); if (game.id === id && !calm) wave(valueOf, { turns: 1, from: row, gap: 55 });
+    } else sfx.lose();
+}
+
+const diagonal = w => w.kind === 'digit' ? (w.row === ROWS ? 0 : (w.row + w.slot % COLS) % level + 1) : (w.kind === 'right' ? w.row % 5 : (w.row * 2 + 1) % 5 % (5 - w.row % 5));
+function toMenu() {
+    game = { id: game.id + 1, side: null, phase: 'menu', row: 0 };
+    activate([]); $('menu').hidden = false; $('play').hidden = true; $('menuBtn').hidden = $('viewBtn').hidden = true;
+    view.azGoal = MENU_AZ; resetView(); layout();
+    turnBoard(false); moveHood(HOOD.closed); moveSlider(rowZ(0)); wave(diagonal, { turns: 0 });
+}
+function setLevel(n, show) {
+    for (const w of wheels) if (w.kind === 'digit') { const v = Math.min(valueOf(w), n); w.p = w.goal = v; w.v = 0; }
+    level = n; drawTape('digits', n); allDirty = true;
+    document.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('off', i >= n));
+    $('count').textContent = `${range()}, ${(n * (n - 1) * (n - 2) * (n - 3)).toLocaleString('en')} possible codes`;
+    if (show) wave(diagonal, { turns: 0, gap: 26 });
+    wake();
+}
+function resetView() { view.orbitAzGoal = view.orbitElGoal = 0; view.zoomGoal = 1; wake(); }
+
+/* ------------------------------------------------------------------ *
+ *  Input: drag, tap, scroll and keyboard
+ * ------------------------------------------------------------------ */
+const ray = new T.Raycaster(), spot = new T.Vector2(), inverse = new T.Matrix4();
+function pick(e) {
+    ray.setFromCamera(spot.set(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), camera);
+    const r = ray.ray.clone().applyMatrix4(inverse.copy(board.matrixWorld).invert()), t = (.05 - r.origin.y) / r.direction.y;
+    const x = r.origin.x + r.direction.x * t, z = r.origin.z + r.direction.z * t;
+    if (Math.hypot(x - X.rail, z - slider.position.z) < .47) return { button: true };
+    const w = active.find(w => Math.hypot(x - w.x, z - w.z) < .54);
+    return w ? { wheel: w, upper: (z - w.z) * (podTurn ? -1 : 1) < 0 } : {};
+}
+const touches = new Map(); let drag = null, pinch = 0;
+
+canvas.addEventListener('pointerdown', e => {
+    sfx.start(); keys = false; canvas.focus({ preventScroll: true }); try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
+    touches.set(e.pointerId, e);
+    if (touches.size === 2) { letGo(); drag = null; const [a, b] = [...touches.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / view.zoomGoal; return; }
+    const hit = pick(e);
+    if (hit.button) { if (active.length) confirm(); return; }
+    if (hit.wheel) { const w = hit.wheel; focus = active.indexOf(w); hover = w; w.held = true; w.v = 0; drag = { w, y: e.clientY, p: w.p, upper: hit.upper, moved: false, speed: 0, at: e.timeStamp, last: w.p }; canvas.style.cursor = 'grabbing'; }
+    else drag = { x: e.clientX, y: e.clientY, az: view.orbitAzGoal, el: view.orbitElGoal };
+    wake();
+});
+canvas.addEventListener('pointermove', e => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, e);
+    if (touches.size === 2) { const [a, b] = [...touches.values()]; view.zoomGoal = Math.min(2.4, Math.max(.8, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch)); wake(); return; }
+    if (drag && drag.w) {
+        const w = drag.w, dy = drag.y - e.clientY; if (!drag.moved && Math.abs(dy) < 5) return;
+        drag.moved = true;
+        const was = Math.round(w.p); w.p = drag.p + dy / (view.unit * WHEEL_R * PI * 2 / (levelsOf(w) + 3) * .95);
+        drag.speed = drag.speed * .6 + (w.p - drag.last) / Math.max(1, e.timeStamp - drag.at) * .4; drag.last = w.p; drag.at = e.timeStamp;
+        if (Math.round(w.p) !== was) { sfx.click(panOf(w), pitchOf(w)); w.goal = Math.round(w.p); check(); }
+        wake(); return;
+    }
+    if (drag) {
+        view.orbitAzGoal = Math.min(.9, Math.max(-.9, drag.az - (e.clientX - drag.x) * .006));
+        view.orbitElGoal = Math.min(.35, Math.max(-.5, drag.el + (e.clientY - drag.y) * .005)); wake(); return;
+    }
+    const hit = pick(e), h = hit.wheel || null;
+    canvas.style.cursor = h ? 'grab' : hit.button && active.length ? 'pointer' : '';
+    if (h !== hover) { hover = h; wake(); }
+    if (e.pointerType === 'mouse' && !calm) { view.pxGoal = e.clientX / W * 2 - 1; view.pyGoal = e.clientY / H * 2 - 1; wake(); }
+});
+function letGo(e) {
+    if (!drag || !drag.w) return;
+    const w = drag.w; w.held = false;
+    if (drag.moved) { const glide = e && e.timeStamp - drag.at < 60 ? Math.max(-3, Math.min(3, drag.speed * 110)) : 0; w.goal = Math.round(w.p + glide); w.v = drag.speed * 400; w.k = 420; w.c = 30; w.loud = 1; }
+    else if (e) nudge(w, drag.upper ? 1 : -1);
+    if (e && e.pointerType !== 'mouse') hover = null;
+    canvas.style.cursor = ''; check();
+}
+const release = e => { touches.delete(e.pointerId); letGo(e.type === 'pointerup' ? e : null); drag = null; wake(); };
+canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+
+let scrolled = 0;
+canvas.addEventListener('wheel', e => {
+    e.preventDefault(); const hit = pick(e), px = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+    if (hit.wheel) {
+        if (px * scrolled < 0) scrolled = 0;
+        scrolled += Math.max(-50, Math.min(50, px));
+        if (Math.abs(scrolled) >= 50) { sfx.start(); nudge(hit.wheel, Math.sign(scrolled)); scrolled = 0; focus = active.indexOf(hit.wheel); check(); }
+    } else { view.zoomGoal = Math.min(2.4, Math.max(.8, view.zoomGoal * Math.exp(-px * .0012))); wake(); }
+}, { passive: false });
+
+addEventListener('keydown', e => {
+    if (!active.length || e.ctrlKey || e.metaKey || e.altKey) return;
+    const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+    if (e.key === 'Enter') { if (!onButton) { e.preventDefault(); confirm(); } return; }
+    const w = active[focus], score = game.phase === 'score', move = d => { focus = Math.min(active.length - 1, Math.max(0, focus + d)); };
+    if (/^[0-9]$/.test(e.key)) {
+        const d = +e.key, i = score ? d : d || 10;
+        sfx.start(); keys = true;
+        if (i > levelsOf(w)) { sfx.refuse(); warn(score ? 'A score wheel goes up to 4.' : `The wheels carry ${range()} in this game.`); return; }
+        turnTo(w, i); announce(w); move(1);
+    }
+    else if (e.key === 'ArrowLeft') { keys = true; move(-1); }
+    else if (e.key === 'ArrowRight') { keys = true; move(1); }
+    else if (e.key === 'ArrowUp') { sfx.start(); keys = true; nudge(w, 1); announce(w); }
+    else if (e.key === 'ArrowDown') { sfx.start(); keys = true; nudge(w, -1); announce(w); }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { sfx.start(); keys = true; if (e.key === 'Backspace' && !valueOf(w)) move(-1); turnTo(active[focus], 0); announce(active[focus]); }
+    else return;
+    e.preventDefault(); check();
+});
+function announce(w) {
+    const v = valueOf(w), name = w.kind === 'digit' ? `Wheel ${active.indexOf(w) + 1}` : w.kind === 'right' ? 'Right place' : 'Wrong place';
+    $('live').textContent = `${name}: ${v ? (w.kind === 'digit' ? NAMES(v) : v) : 'empty'}`;
+}
+
+/* ---------- Page controls ---------- */
+$('logo').innerHTML = `<svg viewBox="-.14 -.14 ${wordmark.width + .28} 2.42" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".27" stroke-linejoin="round">${wordmark.parts.map(({ x, d }) => `<path transform="translate(${x})" d="${d}"/>`).join('')}</g></svg>`;
+$('chips').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => i < 4 ? `<span class="chip" aria-hidden="true">${svgNumeral(i)}</span>`
+    : `<label class="chip"><input type="radio" name="level" value="${i}" ${i === level ? 'checked' : ''} aria-label="${i === 10 ? '0 to 9' : '1 to ' + i}">${svgNumeral(digitOf(i))}</label>`).join('');
+document.querySelectorAll('[data-icon]').forEach(e => e.insertAdjacentHTML('afterbegin', svgIcon(e.dataset.icon)));
+$('chips').addEventListener('change', e => { sfx.start(); setLevel(+e.target.value, true); });
+$('goBreak').onclick = () => { sfx.start(); begin('break'); };
+$('goSet').onclick = () => { sfx.start(); begin('set'); };
+$('action').onclick = () => { confirm(); canvas.focus({ preventScroll: true }); };
+$('again').onclick = () => begin(game.side);
+$('swap').onclick = () => begin(game.side === 'break' ? 'set' : 'break');
+$('menuBtn').onclick = toMenu;
+$('viewBtn').onclick = resetView;
+const showSound = () => $('sound').setAttribute('aria-pressed', sfx.on);
+$('sound').onclick = () => { sfx.toggle(); showSound(); };
+addEventListener('resize', layout);
+document.addEventListener('visibilitychange', () => { before = performance.now(); });
+
+/* ---------- Curtain up ---------- */
+showSound(); setLevel(level); layout(); view.az = view.azGoal = MENU_AZ; view.el = MENU_EL;
+wave(diagonal, { turns: 1 });
+
+// Installable, and playable without a connection, when it is served from a website (not when opened as a file).
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* the game itself does not need it */ });
+}
+})();
+</script>
+</body>
+</html>

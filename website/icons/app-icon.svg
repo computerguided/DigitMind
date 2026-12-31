@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- One wheel of the board. The PNG icons are made from this drawing. -->
+  <defs>
+    <linearGradient id="deck" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#66294f"/><stop offset="1" stop-color="#34102b"/></linearGradient>
+    <linearGradient id="mount" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b86a97"/><stop offset="1" stop-color="#8a4471"/></linearGradient>
+    <linearGradient id="drum" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d030b"/><stop offset=".3" stop-color="#351029"/><stop offset=".5" stop-color="#43183a"/><stop offset=".7" stop-color="#351029"/><stop offset="1" stop-color="#0d030b"/></linearGradient>
+    <linearGradient id="flange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1c3e"/><stop offset=".45" stop-color="#d99fc0"/><stop offset="1" stop-color="#4a1c3e"/></linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset=".19" stop-color="#fff" stop-opacity=".5"/><stop offset=".195" stop-color="#fff"/><stop offset=".805" stop-color="#fff"/><stop offset=".81" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>
+    <clipPath id="slot"><rect x="150" y="82" width="212" height="348" rx="26"/></clipPath>
+    <mask id="light" maskUnits="userSpaceOnUse" x="150" y="82" width="212" height="348"><rect x="150" y="82" width="212" height="348" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="512" height="512" fill="url(#deck)"/>
+  <circle cx="256" cy="259" r="214" fill="#1d0717"/>
+  <circle cx="256" cy="256" r="208" fill="url(#mount)"/>
+  <circle cx="256" cy="256" r="205" fill="none" stroke="#e3aecb" stroke-opacity=".45" stroke-width="3"/>
+  <rect x="142" y="76" width="228" height="360" rx="32" fill="#1d0717"/>
+  <g clip-path="url(#slot)">
+    <rect x="150" y="82" width="212" height="348" fill="url(#drum)"/>
+    <g mask="url(#light)" fill="none" stroke="#fff" stroke-width=".33" stroke-linejoin="round">
+      <path transform="translate(208 -27) scale(100)" d="M.04 0H.94L.46 .6H.52A.45 .45 0 0 1 .52 1.5H.0"/>
+      <path transform="translate(200 176) scale(108)" d="M.78 1.5V0L0 1.08H1.1"/>
+      <path transform="translate(207 389) scale(100)" d="M.94 0H.1V.6H.5A.45 .45 0 0 1 .5 1.5H.02"/>
+    </g>
+  </g>
+  <rect x="141" y="70" width="15" height="372" rx="7.5" fill="url(#flange)"/>
+  <rect x="356" y="70" width="15" height="372" rx="7.5" fill="url(#flange)"/>
+</svg>
